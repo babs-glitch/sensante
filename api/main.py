@@ -3,6 +3,7 @@
 # Lab 3 - Integration de Modeles IA - ESP/UCAD
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 import joblib
 import numpy as np
@@ -16,8 +17,8 @@ class PatientInput(BaseModel):
     toux: bool = Field(...)
     fatigue: bool = Field(...)
     maux_tete: bool = Field(...)
-    frissons: bool = Field(...)   # AJOUTE
-    nausee: bool = Field(...)     # AJOUTE
+    frissons: bool = Field(...)
+    nausee: bool = Field(...)
     region: str = Field(...)
 
 class DiagnosticOutput(BaseModel):
@@ -31,6 +32,14 @@ app = FastAPI(
     title="SenSante API",
     description="Assistant pre-diagnostic medical pour le Senegal",
     version="0.2.0"
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 # --- Chargement du modele (une seule fois) ---
@@ -48,7 +57,6 @@ def health_check():
 
 @app.post("/predict", response_model=DiagnosticOutput)
 def predict(patient: PatientInput):
-    # Encoder
     try:
         sexe_enc = le_sexe.transform([patient.sexe])[0]
     except ValueError:
@@ -64,7 +72,6 @@ def predict(patient: PatientInput):
             confiance="aucune",
             message=f"Region inconnue : {patient.region}")
 
-    # Features (MODIFIE pour ton dataset)
     features = np.array([[
         patient.age, sexe_enc, patient.temperature,
         patient.tension_sys, int(patient.toux),
@@ -73,14 +80,12 @@ def predict(patient: PatientInput):
         region_enc
     ]])
 
- # Prediction
     diagnostic = model.predict(features)[0]
     proba_max = float(model.predict_proba(features)[0].max())
     confiance = ("haute" if proba_max >= 0.7
                  else "moyenne" if proba_max >= 0.4
                  else "faible")
 
-    # Messages (MODIFIE : noms complets de tes classes)
     messages = {
         "paludisme": "Suspicion de paludisme. Consultez rapidement.",
         "grippe": "Suspicion de grippe. Repos et hydratation.",
